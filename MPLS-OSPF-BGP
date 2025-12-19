@@ -1,0 +1,257 @@
+!========================================================
+! MPLS L3VPN LAB – OSPF + BGP
+! Goal: Allow PC1 to communicate with PC2 through an MPLS core
+!
+! AS design:
+! - AS 100 : Customer Edge (Router 1)
+! - AS 200 : MPLS Provider Core (Router 2 to Router 5)
+! - AS 300 : Customer Edge (Router 6)
+!
+! Routing:
+! - OSPF used inside the MPLS core (AS 200)
+! - MP-BGP used between PE routers
+! - eBGP used between CE and PE routers
+!========================================================
+
+
+!========================
+! PC CONFIGURATION
+!========================
+
+! PC1 configuration
+! IP address: 10.10.10.2/24
+! Default gateway: 10.10.10.1
+ip 10.10.10.2/24 10.10.10.1
+
+! PC2 configuration
+! IP address: 70.70.70.2/24
+! Default gateway: 70.70.70.1
+ip 70.70.70.2/24 70.70.70.1
+
+
+!========================================================
+! ROUTER 1 – CE (AS 100)
+!========================================================
+conf t
+
+! LAN interface toward PC1
+int f0/0
+ description LAN interface toward PC1
+ ip address 10.10.10.1 255.255.255.0
+ no shutdown
+exit
+
+! DHCP configuration for LAN
+ip dhcp excluded-address 10.10.10.1
+ip dhcp pool LAN_R1
+ network 10.10.10.0 255.255.255.0
+ default-router 10.10.10.1
+exit
+
+! WAN interface toward Provider (Router 2)
+int f0/1
+ description WAN interface toward PE Router 2
+ ip address 20.20.20.1 255.255.255.0
+ no shutdown
+exit
+
+! eBGP configuration toward AS 200
+router bgp 100
+ description BGP AS 100 – Customer Edge
+ neighbor 20.20.20.2 remote-as 200
+ network 10.10.10.0 mask 255.255.255.0
+exit
+
+
+!========================================================
+! ROUTER 2 – PE (AS 200)
+!========================================================
+conf t
+
+! Interface toward CE Router 1
+int f0/0
+ description Link to CE Router 1
+ ip address 20.20.20.2 255.255.255.0
+ no shutdown
+exit
+
+! Interface toward core Router 3
+int f0/1
+ description MPLS core link to Router 3
+ ip address 30.30.30.1 255.255.255.0
+ no shutdown
+ mpls ip
+exit
+
+! Loopback for MPLS / BGP
+int lo0
+ description Loopback interface for MPLS and BGP
+ ip address 1.1.1.1 255.255.255.255
+ no shutdown
+exit
+
+! OSPF configuration (MPLS core)
+router ospf 1
+ description OSPF for MPLS core
+ network 1.1.1.1 0.0.0.0 area 0
+ network 30.30.30.0 0.0.0.255 area 0
+exit
+
+! eBGP toward CE Router 1
+router bgp 200
+ description Provider Edge BGP
+ neighbor 20.20.20.1 remote-as 100
+exit
+
+! iBGP toward other PE routers
+router bgp 200
+ neighbor 4.4.4.4 remote-as 200
+ neighbor 4.4.4.4 update-source lo0
+ neighbor 4.4.4.4 next-hop-self
+exit
+
+
+!========================================================
+! ROUTER 3 – P (AS 200)
+!========================================================
+conf t
+
+! Interface toward Router 2
+int f0/0
+ description MPLS core link to Router 2
+ ip address 30.30.30.2 255.255.255.0
+ no shutdown
+ mpls ip
+exit
+
+! Interface toward Router 4
+int f0/1
+ description MPLS core link to Router 4
+ ip address 40.40.40.1 255.255.255.0
+ no shutdown
+ mpls ip
+exit
+
+! Loopback interface
+int lo0
+ description Loopback for OSPF
+ ip address 2.2.2.2 255.255.255.255
+ no shutdown
+exit
+
+! OSPF configuration
+router ospf 1
+ network 2.2.2.2 0.0.0.0 area 0
+ network 30.30.30.0 0.0.0.255 area 0
+ network 40.40.40.0 0.0.0.255 area 0
+exit
+
+
+!========================================================
+! ROUTER 4 – P (AS 200)
+!========================================================
+conf t
+
+! Interface toward Router 3
+int f0/0
+ description MPLS core link to Router 3
+ ip address 40.40.40.2 255.255.255.0
+ no shutdown
+ mpls ip
+exit
+
+! Interface toward Router 5
+int f0/1
+ description MPLS core link to Router 5
+ ip address 50.50.50.1 255.255.255.0
+ no shutdown
+ mpls ip
+exit
+
+! Loopback interface
+int lo0
+ description Loopback for OSPF
+ ip address 3.3.3.3 255.255.255.255
+ no shutdown
+exit
+
+! OSPF configuration
+router ospf 1
+ network 3.3.3.3 0.0.0.0 area 0
+ network 40.40.40.0 0.0.0.255 area 0
+ network 50.50.50.0 0.0.0.255 area 0
+exit
+
+
+!========================================================
+! ROUTER 5 – PE (AS 200)
+!========================================================
+conf t
+
+! Interface toward Router 4
+int f0/0
+ description MPLS core link to Router 4
+ ip address 50.50.50.2 255.255.255.0
+ no shutdown
+ mpls ip
+exit
+
+! Interface toward CE Router 6
+int f0/1
+ description Link to CE Router 6
+ ip address 60.60.60.2 255.255.255.0
+ no shutdown
+exit
+
+! Loopback interface
+int lo0
+ description Loopback for MP-BGP
+ ip address 4.4.4.4 255.255.255.255
+ no shutdown
+exit
+
+! eBGP toward CE Router 6
+router bgp 200
+ neighbor 60.60.60.1 remote-as 300
+exit
+
+! iBGP toward PE Router 2
+router bgp 200
+ neighbor 1.1.1.1 remote-as 200
+ neighbor 1.1.1.1 update-source lo0
+ neighbor 1.1.1.1 next-hop-self
+exit
+
+
+!========================================================
+! ROUTER 6 – CE (AS 300)
+!========================================================
+conf t
+
+! WAN interface toward Provider
+int f0/0
+ description WAN interface toward PE Router 5
+ ip address 60.60.60.1 255.255.255.0
+ no shutdown
+exit
+
+! LAN interface toward PC2
+int f0/1
+ description LAN interface toward PC2
+ ip address 70.70.70.1 255.255.255.0
+ no shutdown
+exit
+
+! DHCP configuration for LAN
+ip dhcp excluded-address 70.70.70.1
+ip dhcp pool LAN_R6
+ network 70.70.70.0 255.255.255.0
+ default-router 70.70.70.1
+exit
+
+! eBGP configuration
+router bgp 300
+ description Customer Edge BGP
+ neighbor 60.60.60.2 remote-as 200
+ network 70.70.70.0 mask 255.255.255.0
+exit
